@@ -1,12 +1,12 @@
-# TripSplit — From Group Chat to Tickets
+# TripSplit
 
-An agentic group-trip planner and booking engine that turns a single group-chat brief into priced travel packages, collects votes and per-person shares, and books trains, flights, stays, and activities — **only after every participant has paid their share**.
+Turn a group chat into a trip. Friends vote on travel options and pay their shares individually. Booking starts once the group has covered the full cost.
 
 ![TripSplit Mission Control — live browser checkout, supplier API log, stay prebooking, and issued tickets](docs/screenshot-mission-control.png)
 
 ---
 
-## Concept
+## How it works
 
 **The problem.** Group trips stall in chat threads: dozens of messages to pick dates and a destination, polls nobody closes, and one friend fronting the cost for everyone else — then chasing bank transfers for weeks and handling delays alone.
 
@@ -20,7 +20,7 @@ An agentic group-trip planner and booking engine that turns a single group-chat 
 
 ---
 
-## Achieved Prototype
+## Features
 
 TripSplit is a working full-stack monorepo (**TanStack Start / React 19 / TypeScript** + **FastAPI / Python 3.12** + **MongoDB replica set** + **Redis**) with strict architectural boundaries and end-to-end demo flows:
 
@@ -48,18 +48,6 @@ backend/                   FastAPI — layered architecture
   src/app/core/            Config, pure domain logic, security, rate limiting
 docs/                      Product plan (PLAN.md), demo script (DEMO.md), conventions
 ```
-
----
-
-## Igor Komar's Contribution (Verifiable Git Evidence)
-
-All contributions below are preserved in this repository's git history (author `komar`, GitHub `@0xKomar`):
-
-| Commit | Date | Branch / Scope | Evidence & Impact |
-|---|---|---|---|
-| `02c22c7` | 2026-10-31 | `main` (PR #16) | **`fix(web): make the agent parts of the UI easier to read`** — Refined typography, tabular numeric alignment, and visual clarity across 18 frontend files (`agent-graph/model.ts`, `agent-graph/model.test.ts`, `pipeline-node.tsx`, `run-counters.tsx`, `mission-control/{browser-pane,graph-strip,stay-pane,terminal-pane,ticket-stack}.tsx`, `bookings`, `proposals`, `itinerary`, `quick-plan`, `trust`). Replaced raw vault keys with readable field labels in the Agent Run Graph and fixed counter tile wrapping. Verified by `agent-graph/model.test.ts` (**13/13 tests passing**). |
-| `7d77e4e` | 2026-10-31 | `main` (PR #15) | **`chore: deslop UI copy, agent messages and the longest module docstrings`** — Tightened user-facing UI copy, live agent feed messages, and module docstrings across 48 files spanning both Python backend (`agent/flows.py`, `agent/runner.py`, `ai/catalog_research.py`, `services/*`, `suppliers/duffel.py`, `core/*`) and React frontend (`bookings`, `brand`, `contributions`, `itinerary`, `showcase`, `voice`, `wallet`) with zero regressions. |
-| `3b4ec21` | 2026-10-31 | `fix/agent-without-openai-key` (PR #17) | **`fix(agent): run on flows and rules when OPENAI_API_KEY is missing`** — Enabled the booking agent planner (`backend/src/app/agent/planner.py` + unit tests in `backend/tests/agent/test_planner.py`) to degrade cleanly to recorded flows and deterministic rules when no OpenAI API key is configured, falling back to human handoff for unknown checkouts instead of crashing. |
 
 ---
 
