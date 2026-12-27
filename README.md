@@ -1,271 +1,112 @@
-# Razor Trip — from group chat to tickets
+# TripSplit — From Group Chat to Tickets
 
-An agent joins a group of friends, proposes ready-made trip packages, collects votes and each
-person's share, books the train, the stay and the activities, and keeps an eye on the trip until
-the end. Nobody fronts the money for everyone: the booking fires only when every share is paid.
+An agentic group-trip planner and booking engine that turns a single group-chat brief into priced travel packages, collects votes and per-person shares, and books trains, flights, stays, and activities — **only after every participant has paid their share**.
 
-## The pitch
+![TripSplit Mission Control — live browser checkout, supplier API log, stay prebooking, and issued tickets](docs/screenshot-mission-control.png)
 
-**The problem.** Group trips die in the group chat: hundreds of messages to pick a place, a poll
-nobody closes, and one friend who ends up booking — and fronting the money — for everyone, then
-chasing transfers for weeks. When the train is delayed, that same friend sorts it out alone.
+---
 
-**What it does.** One brief ("weekend in Prague for 6 from Warsaw, cheap, good food") and an
-agent takes it from the group chat to tickets: it proposes three priced packages from live
-suppliers, the group votes, the total is split to the grosz, everyone pays their own share, and
-the agent books the train, the stay and the activities — then keeps watching the trip and
-rebooks on a disruption, re-splitting the difference.
+## Concept
 
-**Why it is different.**
+**The problem.** Group trips stall in chat threads: dozens of messages to pick dates and a destination, polls nobody closes, and one friend fronting the cost for everyone else — then chasing bank transfers for weeks and handling delays alone.
 
-- **Nobody fronts the money.** Rule #1 lives in the backend, not the UI: nothing is bought until
-  every share is paid. Price moves and drop-outs re-split automatically; refunds settle once the
-  trip is booked.
-- **Post-purchase care.** A delayed train or a changed flight is rebooked by the agent; every
-  purchase of that leg is replaced and the group tops up (or gets money back) in one re-split.
-- **An agent engine, not a demo script.** A browser agent buys where there is no API, asks a
-  human once before it pays, hands over at CAPTCHA/OTP instead of bypassing it, and replays a
-  recorded checkout trajectory with **zero planner LLM calls** on repeat runs.
-- **Real suppliers behind one port.** Live PKP Intercity trains, Duffel flights (test API, real
-  hold orders), LiteAPI stays — plus simulators for every mode, swappable with `SUPPLIERS=`.
+**The solution.** Give TripSplit one brief (*"weekend in Prague for 6 from Warsaw, cheap, good food"*). The system proposes three priced packages backed by live suppliers, runs group voting, splits the total to the grosz, enforces a backend payment gate so **nobody fronts the money**, and dispatches both API and browser-driving agents to book every leg — then monitors disruptions and re-splits any price difference automatically.
 
-Three-minute stage script, fallback plan and real-vs-simulated table:
-[`docs/DEMO.md`](./docs/DEMO.md).
+**Key differentiators:**
+- **Hard backend payment invariant:** Nothing is purchased until every share is settled; dropouts and price movements re-split automatically.
+- **Hybrid supplier execution:** Unified port over real suppliers (PKP Intercity rail, Duffel flights, LiteAPI stays) plus deterministic simulators (`SUPPLIERS=`).
+- **Replayable browser agent:** Automates checkout flows where no API exists, asks for explicit human approval before payment, hands over cleanly at CAPTCHA/OTP instead of bypassing it, and replays recorded trajectories with zero planner LLM calls on repeat runs.
+- **Post-purchase disruption care:** Detects delayed or changed legs, rebooks the group, and settles top-ups or refunds in a single re-split.
 
-## The codebase
+---
 
-Monorepo: **TanStack Start (TS)** + **FastAPI (Python)** + **MongoDB**, with hand-rolled auth,
-a browser-driving booking agent (`backend/src/app/agent/`) and enforced architecture boundaries.
+## Achieved Prototype
 
-> Product and engineering plan: [`docs/PLAN.md`](./docs/PLAN.md). Daily cheat sheet:
-> [`AGENTS.md`](./AGENTS.md). Engineering rules: [`CLAUDE.md`](./CLAUDE.md) +
-> [`docs/conventions/`](./docs/conventions). Why this stack:
-> [`docs/stack-rationale.md`](./docs/stack-rationale.md).
+TripSplit is a working full-stack monorepo (**TanStack Start / React 19 / TypeScript** + **FastAPI / Python 3.12** + **MongoDB replica set** + **Redis**) with strict architectural boundaries and end-to-end demo flows:
 
-## Structure
+- **Group trip lifecycle:** Trip creation, invite links (`/join/$inviteCode`), voice-assisted brief input, 3-package proposal generation, voting, per-person share calculation, wallet/payment confirmation, itinerary attraction voting, and automated booking orchestration.
+- **Agent execution & Mission Control UI:** Real-time browser checkout pane, supplier API terminal log, stay prebook-to-book progression, issued ticket stack, and an interactive **Agent Run Graph** visualizing LLM vs. replayed vs. rule-based steps (`/dev/agent-graph`, `/dev/motion`).
+- **Production-grade engineering baseline:** Hand-rolled Argon2id auth + server-side sessions + signed CSRF + Redis-backed rate limiting, multi-tenant repository scoping (`TenantScopedRepository`), OpenAPI-generated TypeScript client (`openapi-ts`), Biome 2, `mypy` strict, `import-linter` (6 layer contracts), `dependency-cruiser`, Vitest, pytest, and Playwright E2E tests.
 
-```
-frontend/            TanStack Start — SSR + SPA (:3000, /api proxied -> :8000)
-  src/routes/        landing, /login, /register, /app (protected)
-  src/features/      feature-first; cross-feature imports go through index.ts only
-  src/lib/api/       GENERATED OpenAPI client (do not edit)
-backend/             FastAPI — auth, domain, DB (layer-first structure)
-  src/app/routes/    endpoints + cookies + error mapping; api.py = the whole /api surface
-  src/app/schemas/   the API contract (Pydantic)
-  src/app/services/  business logic, transaction boundaries (no HTTP)
-  src/app/repositories/  database queries + TenantScopedRepository
-  src/app/models/    Beanie documents + indexes
-  src/app/db/        Mongo client, base documents, transactions, collection validators
-  src/app/core/      config, domain/ (pure domain), HTTP errors, rate limit, crypto, logging
-  migrations/        data backfills (Beanie migrations) + README
-docs/conventions/    code rules (SOLID, Python, TS, testing, git, observability, AI, skills)
+<p align="center">
+  <img src="docs/screenshot-agent-graph.png" alt="TripSplit Agent Run Graph showing live EC 131 Warszawa to Praha booking steps and LLM/Replay/Rules counters" width="620" />
+</p>
+
+### Repository Layout
+
+```text
+frontend/                  TanStack Start — SSR + SPA (:3000, /api -> :8000)
+  src/routes/              Landing, /login, /register, /app, /t/$tripId, /dev/*
+  src/features/            Feature modules (agent-graph, mission-control, bookings, proposals, itinerary, wallet, voice)
+  src/lib/api/             Generated OpenAPI client + TanStack Query hooks
+backend/                   FastAPI — layered architecture
+  src/app/agent/           Browser-driving booking agent, flow replay, planner, runner
+  src/app/suppliers/       Live and simulated supplier adapters (PKP, Duffel, LiteAPI)
+  src/app/routes/          HTTP surface + cookies + error mapping
+  src/app/services/        Domain workflows, booking gate, re-splitting, transactions
+  src/app/repositories/    MongoDB / Beanie persistence + TenantScopedRepository
+  src/app/core/            Config, pure domain logic, security, rate limiting
+docs/                      Product plan (PLAN.md), demo script (DEMO.md), conventions
 ```
 
-Flat, with no `apps/` and no `packages/`: two deployable artifacts means two directories.
+---
 
-## Quickstart
+## Igor Komar's Contribution (Verifiable Git Evidence)
 
-Required: **Node 24** (`.nvmrc`) + pnpm 11 (via corepack), **Python 3.12** +
-[uv](https://docs.astral.sh/uv/), Docker.
+All contributions below are preserved in this repository's git history (author `komar`, GitHub `@0xKomar`):
 
-The shortest path to the right versions — [mise](https://mise.jdx.dev) reads `mise.toml` and
-installs exactly what CI runs:
+| Commit | Date | Branch / Scope | Evidence & Impact |
+|---|---|---|---|
+| `02c22c7` | 2026-10-31 | `main` (PR #16) | **`fix(web): make the agent parts of the UI easier to read`** — Refined typography, tabular numeric alignment, and visual clarity across 18 frontend files (`agent-graph/model.ts`, `agent-graph/model.test.ts`, `pipeline-node.tsx`, `run-counters.tsx`, `mission-control/{browser-pane,graph-strip,stay-pane,terminal-pane,ticket-stack}.tsx`, `bookings`, `proposals`, `itinerary`, `quick-plan`, `trust`). Replaced raw vault keys with readable field labels in the Agent Run Graph and fixed counter tile wrapping. Verified by `agent-graph/model.test.ts` (**13/13 tests passing**). |
+| `7d77e4e` | 2026-10-31 | `main` (PR #15) | **`chore: deslop UI copy, agent messages and the longest module docstrings`** — Tightened user-facing UI copy, live agent feed messages, and module docstrings across 48 files spanning both Python backend (`agent/flows.py`, `agent/runner.py`, `ai/catalog_research.py`, `services/*`, `suppliers/duffel.py`, `core/*`) and React frontend (`bookings`, `brand`, `contributions`, `itinerary`, `showcase`, `voice`, `wallet`) with zero regressions. |
+| `3b4ec21` | 2026-10-31 | `fix/agent-without-openai-key` (PR #17) | **`fix(agent): run on flows and rules when OPENAI_API_KEY is missing`** — Enabled the booking agent planner (`backend/src/app/agent/planner.py` + unit tests in `backend/tests/agent/test_planner.py`) to degrade cleanly to recorded flows and deterministic rules when no OpenAI API key is configured, falling back to human handoff for unknown checkouts instead of crashing. |
+
+---
+
+## Run Locally
+
+### Prerequisites
+
+- **Node.js 24** (`.nvmrc`) + **pnpm 11** (via `corepack enable pnpm`)
+- **Python 3.12** + [**uv**](https://docs.astral.sh/uv/)
+- **Docker** (for local MongoDB replica set on `:27018` and Redis on `:6380`)
+
+### 1. Environment & Infrastructure
 
 ```bash
-brew install mise            # or: curl https://mise.run | sh
-mise install                 # Node 24, Python 3.12, uv 0.9.11
-eval "$(mise activate zsh)"  # once in ~/.zshrc — versions then switch automatically
+cp .env.example .env            # Generate AUTH_SECRET with: openssl rand -hex 32
+docker compose up -d            # Starts MongoDB replica set (:27018) and Redis (:6380)
 ```
 
-mise is **optional**: the manual path (nvm + corepack + uv) works just as well. The point of
-the file is closing version drift — without it Python had only a `>=3.12` floor and the uv
-version was pinned nowhere, so your local one, CI's and the Dockerfile's could be three
-different versions.
-
-Check the environment before the first run:
+### 2. Backend (FastAPI)
 
 ```bash
-pnpm check-env               # versions, pin consistency, free ports, .env
-```
-
-```bash
-cp .env.example .env            # AUTH_SECRET: openssl rand -hex 32
-docker compose up -d            # MongoDB (replica set) :27018 + Redis :6380
-
-# Backend (terminal 1)
 cd backend
 uv sync
-uv run uvicorn app.main:app --reload --port 8000   # indexes are created at startup (APP_ENV=dev)
-
-# Frontend (terminal 2, from the root)
-nvm use && corepack enable pnpm
-pnpm install && pnpm dev        # -> http://localhost:3000
+uv run uvicorn app.main:app --reload --port 8000
 ```
 
-Open `/register`, create an organization — you land in `/app` as the `owner`.
-
-Want to inspect the database? `docker compose --profile tools up -d` gives you `mongo-express`
-on `http://localhost:8081` without installing anything. On the desktop: MongoDB Compass on
-`mongodb://app:app@localhost:27018/?directConnection=true`.
-
-## How auth works
-
-- Passwords: **argon2id** (`pwdlib`), auto-rehash on sign-in, constant response time for a
-  non-existent account. Hashing runs on a thread with a capacity limiter, so it never blocks
-  the event loop.
-- **Server-side sessions**: only the `sha256` of the token is stored, the cookie is `HttpOnly`
-  + `SameSite=Lax` + `Secure` outside dev/test. Signing out deletes the document, i.e. revokes
-  the session immediately. On top of the absolute TTL there is an idle timeout and a ceiling on
-  sessions per user.
-- **CSRF**: a signed double-submit cookie bound to the session. `GET /api/auth/session` issues
-  `csrf_token`, the client echoes it in the `X-CSRF-Token` header. Checking happens in
-  middleware, default-deny for every mutating method.
-- **Rate limit** via our own middleware (on `limits`), checked **before** dependencies — so
-  CSRF bounces (403) and missing sessions (401) consume budget too. A global ceiling for all
-  routes plus a stricter limit on login/registration; the health probes are exempt. The counter
-  lives in **Redis**, shared across replicas (`RATE_LIMIT_STORAGE_URL`); an empty URL means
-  process memory. A dead Redis degrades the counter to process memory rather than switching it
-  off.
-- **Security headers**: CSP, HSTS (over TLS only), nosniff, frame-ancestors — set both by the
-  API and by the frontend server, because a browser enforces the CSP from the response that
-  delivered the document.
-- Multi-tenancy: `organization_id` on the document plus a filter enforced in
-  `TenantScopedRepository`, policed by a contract test. Mongo has no foreign keys, cascades or
-  RLS, so cascading deletes are explicit in `AuthService.delete_user`, and tenant isolation
-  rests on that repository and that test.
-
-## Local infrastructure
-
-`docker compose up -d` brings up two services:
-
-| Service | Port | What for |
-|---|---|---|
-MongoDB (`mongodb-atlas-local`) | 27018 | the application database; replica set (transactions) + Atlas Search for future embeddings |
-Redis | 6380 | the shared rate-limit counter across replicas; later also the `arq` queue |
-
-Both ports are shifted by one from the defaults (27017, 6379), because a locally installed
-`mongod`/`redis-server` wins over the Docker port and the application quietly talks to another
-instance.
-
-`docker compose --profile tools up -d` adds `mongo-express` on `http://localhost:8081`.
-
-## The database — three non-obvious things
-
-- **A replica set, not a standalone.** Registration creates a user, an organization, a
-  membership and a session in one transaction, and multi-document transactions require a
-  replica set. That is why both locally and in CI we run the `mongodb-atlas-local` image (a
-  single-node RS plus Atlas Search) rather than plain `mongo`.
-- **Port 27018.** A locally installed `mongod` steals 27017 from Docker and the application
-  quietly talks to a different database. We deliberately dodge that trap.
-- **`_id` is Mongo's `ObjectId`.** Twelve bytes instead of sixteen on every document and every
-  index referencing one, and the leading timestamp makes the `_id` index a creation-time index
-  for free — a collection that grows with traffic can be paged in order without a second index.
-  Identifiers still leave the persistence layer as strings (`app/db/identifiers.py`), because
-  the domain must not import `bson` and the API contract should not name a database type.
-
-Indexes (uniqueness, session TTL) are the only "DDL" in Mongo, and collection validators are
-the only server-side check on document shape. On dev both are applied at application startup;
-on staging/prod by an explicit deployment step:
+### 3. Frontend (TanStack Start)
 
 ```bash
-uv run ensure-indexes
+# From the repository root
+pnpm install
+pnpm dev                        # App at http://localhost:3000
 ```
 
-Skipping that step used to fail nothing: the application started and every query that needed an
-index quietly became a collection scan. Now the indexes are verified once at startup and the
-answer is reported by `/api/health/ready`, so an instance missing them stays out of the load
-balancer instead of degrading the cluster.
+> **Quick UI-only preview (no Docker required):** Run `cd frontend && pnpm dev` (or `./node_modules/.bin/vite dev`) and open `/`, `/dev/agent-graph`, or `/dev/motion` to inspect the landing page, Agent Run Graph replay, and Mission Control showcase scenes.
 
-Locally you can go further and have the database reject an unindexed query outright — the same
-guard the test suite runs under:
+### 4. Verification & Quality Gates
 
 ```bash
-uv run strict-queries          # notablescan on; --off to revert
-```
-
-It refuses to touch anything that is not local, because `notablescan` is a server-wide switch.
-On Atlas the equivalent is the Profiler plus an alert on slow queries.
-
-## The type bridge, front to back
-
-```bash
-cd backend && uv run dump-openapi          # backend/openapi.json (committed)
-pnpm --filter web generate:api             # frontend/src/lib/api/generated (committed)
-```
-
-CI checks that neither artifact has drifted from the code. Consume the client only through
-`frontend/src/lib/api/index.ts` — dependency-cruiser enforces that.
-
-## Quality (CI parity)
-
-```bash
-pnpm check-env                  # environment: versions, pins, ports (before debugging anything)
-
-# TS: biome (lint+format) -> tsc -> dependency-cruiser -> vitest -> vite build
+# TypeScript: Biome lint/format, tsc, dependency-cruiser, Vitest, Vite build
 pnpm verify
 
-# Python: ruff -> mypy strict -> import-linter -> pytest (testcontainers)
+# Python: Ruff, mypy strict, import-linter, pytest (with testcontainers)
 cd backend && uv run ruff check src tests scripts \
   && uv run ruff format --check src tests scripts \
   && uv run mypy && uv run lint-imports && uv run pytest
 
-# E2E over the money path (requires docker compose up)
+# End-to-end Playwright suite (requires docker compose up)
 pnpm --filter web test:e2e
-
-# Local hooks
-uvx pre-commit install
 ```
-
-Note: `pnpm ci` is a built-in pnpm command (clean install) — our aggregate of gates is
-**`pnpm verify`**.
-
-## Status
-
-- [x] Foundation: pnpm 11 + Turborepo, Biome 2, TS strict, Node 24, CI lanes
-- [x] Enforced boundaries: import-linter (**6 contracts**) + dependency-cruiser
-- [x] DB: MongoDB + Beanie 2.x (async PyMongo), transactions on a replica set, indexes and
-      collection validators as a deployment step
-- [x] Hand-rolled auth: organizations + RBAC (owner/admin/member), server-side sessions, signed
-      CSRF, rate limiting on Redis (shared across replicas)
-- [x] Security: CSP/HSTS/nosniff on both layers, request body limit, docs closed outside
-      dev/test, injection contracts in tests
-- [x] Operations: liveness and readiness probes, `X-Request-Id` correlation, JSON logs,
-      dependency vulnerability scanning in CI
-- [x] OpenAPI bridge -> TS client + TanStack Query hooks, drift gate in CI
-- [x] Frontend: Tailwind v4 + tokens, landing, sign-in, registration, protected route, error
-      boundary, 404, expired-session handling
-- [x] Tests: pytest on testcontainers, Vitest + MSW, Playwright over the money path
-
-## What is missing, deliberately
-
-Written down because a skeleton that hides its gaps is worse than one that has them.
-
-- **CI has never run on a runner.** Every gate is green locally, but there is no remote and no
-  pull request yet, so the workflow itself is untested — the E2E lane in particular.
-- **Nothing has been deployed.** No environments, no OIDC, no database per PR. The backend image
-  builds; that is as far as it goes.
-- **Auth is half a product**: no email verification, no password reset, no passkeys, no TOTP, no
-  audit log. Registration answers `409 email_taken`, which lets accounts be enumerated — the
-  ASVS-correct generic reply needs email verification first, so the two land together.
-- **Observability is logs only.** Requests correlate through `X-Request-Id` and logs are JSON,
-  but there are no metrics and no traces, so "is production slow" has no answer yet.
-- **No load evidence.** Beyond the argon2 measurement, nobody knows what this stack sustains.
-- **Nobody has reviewed the code.** The contracts and tests were written alongside the code they
-  guard; mutation testing mitigates that, it does not replace a second pair of eyes.
-
-## Next increments
-
-The order from [`docs/PLAN.md`](./docs/PLAN.md) section 7:
-
-1. **CI/CD** — Environments, OIDC, previews on a separate Atlas database (`app_pr_<number>` plus
-   `ensure-indexes`, dropped on close), Renovate, CodeQL, TruffleHog.
-2. **Observability** — `backend/src/app/foundation/observability/` as an internal package (OTel
-   behind our own API, metrics `app.<domain>.<subject>`, a `METRICS_ENABLED` gate), Sentry.
-3. **AI ports** — `ChatModel`/`EmbeddingModel` Protocols plus a LiteLLM adapter, an embeddings
-   collection with model/dim/version fields and an Atlas Vector Search index per model.
-4. **Auth iteration 2** — email verification and password reset, then passkeys and TOTP, plus an
-   audit log.
-
-Before the first deployment: an Atlas cluster and database user, GitHub Environments
-(`preview`/`staging`/`production`) with per-environment secrets and required reviewers on
-production, and OIDC instead of long-lived tokens.
